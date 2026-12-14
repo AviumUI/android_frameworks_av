@@ -1405,6 +1405,15 @@ status_t AudioFlinger::createTrack(const media::CreateTrackRequest& _input,
         output.portId = portId;
 
         if (lStatus == NO_ERROR) {
+            // set volume
+            String8 trackCreatorPackage = track->getPackageName();
+            if (!trackCreatorPackage.empty() &&
+                mAppVolumeConfigs.find(trackCreatorPackage) != mAppVolumeConfigs.end()) {
+                media::AppVolume config = mAppVolumeConfigs[trackCreatorPackage];
+                track->setAppMute(config.muted);
+                track->setAppVolume(config.volume);
+            }
+
             // no risk of deadlock because AudioFlinger::mutex() is held
             audio_utils::lock_guard _dl(thread->mutex());
             // Connect secondary outputs. Failure on a secondary output must not imped the primary
@@ -2264,6 +2273,73 @@ uint32_t AudioFlinger::getInputFramesLost(audio_io_handle_t ioHandle) const
         return recordThread->getInputFramesLost();
     }
     return 0;
+}
+
+status_t AudioFlinger::listAppVolumes(std::vector<media::AppVolume> *vols)
+{
+    std::set<media::AppVolume> volSet;
+    audio_utils::lock_guard _l(mutex());
+    
+    for (auto& [ioHandle, thread] : mPlaybackThreads) {
+        if (thread != nullptr) {
+            thread->listAppVolumes(volSet);
+        }
+    }
+
+    vols->insert(vols->begin(), volSet.begin(), volSet.end());
+    return NO_ERROR;
+}
+
+status_t AudioFlinger::setAppVolume(const String8& packageName, const float value)
+{
+    if (!std::isfinite(value)) {
+        return BAD_VALUE;
+    }
+    const float clamped = std::clamp(value, 0.0f, 1.0f);
+    audio_utils::lock_guard _l(mutex());
+
+    for (auto& [ioHandle, thread] : mPlaybackThreads) {
+        if (thread != nullptr) {
+            thread->setAppVolume(packageName, clamped);
+        }
+    }
+
+    auto it = mAppVolumeConfigs.find(packageName);
+    if (it == mAppVolumeConfigs.end()) {
+        media::AppVolume vol;
+        vol.packageName = packageName;
+        vol.volume = clamped;
+        vol.muted = false;
+        mAppVolumeConfigs[packageName] = vol;
+    } else {
+        it->second.volume = clamped;
+    }
+
+    return NO_ERROR;
+}
+
+status_t AudioFlinger::setAppMute(const String8& packageName, const bool value)
+{
+    audio_utils::lock_guard _l(mutex());
+
+    for (auto& [ioHandle, thread] : mPlaybackThreads) {
+        if (thread != nullptr) {
+            thread->setAppMute(packageName, value);
+        }
+    }
+
+    auto it = mAppVolumeConfigs.find(packageName);
+    if (it == mAppVolumeConfigs.end()) {
+        media::AppVolume vol;
+        vol.packageName = packageName;
+        vol.volume = 1.0f;
+        vol.muted = value;
+        mAppVolumeConfigs[packageName] = vol;
+    } else {
+        it->second.muted = value;
+    }
+
+    return NO_ERROR;
 }
 
 status_t AudioFlinger::setVoiceVolume(float value)
