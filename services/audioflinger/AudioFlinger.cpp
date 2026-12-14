@@ -2293,11 +2293,15 @@ status_t AudioFlinger::listAppVolumes(std::vector<media::AppVolume> *vols)
 
 status_t AudioFlinger::setAppVolume(const String8& packageName, const float value)
 {
+    if (!std::isfinite(value)) {
+        return BAD_VALUE;
+    }
+    const float clamped = std::clamp(value, 0.0f, 1.0f);
     audio_utils::lock_guard _l(mutex());
 
     for (auto& [ioHandle, thread] : mPlaybackThreads) {
         if (thread != nullptr) {
-            thread->setAppVolume(packageName, value);
+            thread->setAppVolume(packageName, clamped);
         }
     }
 
@@ -2305,11 +2309,11 @@ status_t AudioFlinger::setAppVolume(const String8& packageName, const float valu
     if (it == mAppVolumeConfigs.end()) {
         media::AppVolume vol;
         vol.packageName = packageName;
-        vol.volume = value;
+        vol.volume = clamped;
         vol.muted = false;
         mAppVolumeConfigs[packageName] = vol;
     } else {
-        it->second.volume = value;
+        it->second.volume = clamped;
     }
 
     return NO_ERROR;
