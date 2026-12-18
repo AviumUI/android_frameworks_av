@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c27fcf6f_6601322c",
+        "filename": "media/libaudioclient/IAudioFlinger.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 345,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:22Z",
+      "side": 1,
+      "message": "`setAppVolume`/`setAppMute`/`listAppVolumes` 应与相邻接口一致使用 `statusTFromBinderStatus(...)`，直接取 `.transactionError()` 会把服务端 `Status::fromStatusT(BAD_VALUE)` 等非事务异常吞掉并返回 `OK`。",
+      "revId": "1985ffe1f07390d0273d5db02a1c9f460d3e4015",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "ade1c44c_24aae112",
+        "filename": "services/audioflinger/AudioFlinger.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 2278,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:22Z",
+      "side": 1,
+      "message": "`listAppVolumes`/`setAppVolume`/`setAppMute` 暴露于 `IAudioFlingerService` 却缺失权限校验（本地 `~/aosp17` 的未上传提交 `58002e41e8` 仅覆盖了 `SET_APP_VOLUME`/`SET_APP_MUTE`，尚未上传且仍遗漏 `LIST_APP_VOLUMES`），同时 `mAppVolumeConfigs` 缺乏容量限制；另第 1408 行应在 `thread-\u003emutex()` 保护内初始化 track 的 app volume/mute。",
+      "revId": "1985ffe1f07390d0273d5db02a1c9f460d3e4015",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "38d39b0c_fa980aae",
+        "filename": "services/audioflinger/Threads.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 2409,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:22Z",
+      "side": 1,
+      "message": "`setAppVolume` 与 `setAppMute` 修改 track 状态后未调用 `broadcast_l()`（参照上方 `ThreadBase::setPortsVolume`），导致 `OffloadThread` 处于等待状态时音量/静音调节不能立即生效。",
+      "revId": "1985ffe1f07390d0273d5db02a1c9f460d3e4015",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
