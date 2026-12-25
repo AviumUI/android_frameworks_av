@@ -2028,9 +2028,15 @@ uint32_t AudioFlinger::getInputFramesLost(audio_io_handle_t ioHandle) const
 
 status_t AudioFlinger::listAppVolumes(std::vector<media::AppVolume> *vols)
 {
+    if (!enforceCallingPermission(MODIFY_AUDIO_ROUTING).ok()) {
+        return PERMISSION_DENIED;
+    }
+    if (vols == nullptr) {
+        return BAD_VALUE;
+    }
     std::set<media::AppVolume> volSet;
     audio_utils::lock_guard _l(mutex());
-    
+
     for (auto& [ioHandle, thread] : mPlaybackThreads) {
         if (thread != nullptr) {
             thread->listAppVolumes(volSet);
@@ -2043,6 +2049,9 @@ status_t AudioFlinger::listAppVolumes(std::vector<media::AppVolume> *vols)
 
 status_t AudioFlinger::setAppVolume(const String8& packageName, const float value)
 {
+    if (!enforceCallingPermission(MODIFY_AUDIO_ROUTING).ok()) {
+        return PERMISSION_DENIED;
+    }
     audio_utils::lock_guard _l(mutex());
 
     for (auto& [ioHandle, thread] : mPlaybackThreads) {
@@ -2067,6 +2076,9 @@ status_t AudioFlinger::setAppVolume(const String8& packageName, const float valu
 
 status_t AudioFlinger::setAppMute(const String8& packageName, const bool value)
 {
+    if (!enforceCallingPermission(MODIFY_AUDIO_ROUTING).ok()) {
+        return PERMISSION_DENIED;
+    }
     audio_utils::lock_guard _l(mutex());
 
     for (auto& [ioHandle, thread] : mPlaybackThreads) {
@@ -5187,7 +5199,7 @@ status_t AudioFlinger::onTransactWrapper(TransactionCode code,
                       "MODIFY_AUDIO_ROUTING permission",
                       __func__, static_cast<int>(code), IPCThreadState::self()->getCallingPid(),
                       callingUid);
-                return INVALID_OPERATION;
+                return PERMISSION_DENIED;
             }
         } break;
         default:
