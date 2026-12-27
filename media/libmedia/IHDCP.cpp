@@ -284,14 +284,31 @@ status_t BnHDCP::onTransact(
             CHECK_INTERFACE(IHDCP, data, reply);
 
             sp<GraphicBuffer> graphicBuffer = new GraphicBuffer();
-            data.read(*graphicBuffer);
-            size_t offset = data.readInt32();
-            size_t size = data.readInt32();
-            uint32_t streamCTR = data.readInt32();
+            status_t err = data.read(*graphicBuffer);
+            if (err != OK) {
+                reply->writeInt32(err);
+                return OK;
+            }
+            int32_t rawOffset = 0;
+            int32_t rawSize = 0;
+            int32_t rawStreamCTR = 0;
+            if ((err = data.readInt32(&rawOffset)) != OK ||
+                    (err = data.readInt32(&rawSize)) != OK ||
+                    (err = data.readInt32(&rawStreamCTR)) != OK) {
+                reply->writeInt32(err);
+                return OK;
+            }
+            if (rawOffset < 0 || rawSize < 0 || rawSize > INT32_MAX - rawOffset) {
+                reply->writeInt32(ERROR_OUT_OF_RANGE);
+                return OK;
+            }
+            size_t offset = static_cast<size_t>(rawOffset);
+            size_t size = static_cast<size_t>(rawSize);
+            uint32_t streamCTR = static_cast<uint32_t>(rawStreamCTR);
             void *outData = NULL;
             uint64_t inputCTR;
 
-            status_t err = ERROR_OUT_OF_RANGE;
+            err = ERROR_OUT_OF_RANGE;
 
             outData = malloc(size);
 
@@ -317,13 +334,22 @@ status_t BnHDCP::onTransact(
         {
             CHECK_INTERFACE(IHDCP, data, reply);
 
-            size_t size = data.readInt32();
-            size_t bufSize = 2 * size;
+            int32_t rawSize = 0;
+            status_t err = data.readInt32(&rawSize);
+            if (err != OK) {
+                reply->writeInt32(err);
+                return OK;
+            }
+            if (rawSize < 0) {
+                reply->writeInt32(ERROR_OUT_OF_RANGE);
+                return OK;
+            }
+            size_t size = static_cast<size_t>(rawSize);
 
             // watch out for overflow
             void *inData = NULL;
-            if (bufSize > size) {
-                inData = malloc(bufSize);
+            if (size <= SIZE_MAX / 2) {
+                inData = malloc(2 * size);
             }
 
             if (inData == NULL) {
@@ -333,11 +359,24 @@ status_t BnHDCP::onTransact(
 
             void *outData = (uint8_t *)inData + size;
 
-            data.read(inData, size);
+            err = data.read(inData, size);
+            if (err != OK) {
+                free(inData);
+                reply->writeInt32(err);
+                return OK;
+            }
 
-            uint32_t streamCTR = data.readInt32();
-            uint64_t inputCTR = data.readInt64();
-            status_t err = decrypt(inData, size, streamCTR, inputCTR, outData);
+            int32_t rawStreamCTR = 0;
+            int64_t rawInputCTR = 0;
+            if ((err = data.readInt32(&rawStreamCTR)) != OK ||
+                    (err = data.readInt64(&rawInputCTR)) != OK) {
+                free(inData);
+                reply->writeInt32(err);
+                return OK;
+            }
+            uint32_t streamCTR = static_cast<uint32_t>(rawStreamCTR);
+            uint64_t inputCTR = static_cast<uint64_t>(rawInputCTR);
+            err = decrypt(inData, size, streamCTR, inputCTR, outData);
 
             reply->writeInt32(err);
 
